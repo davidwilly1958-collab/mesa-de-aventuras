@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>mesa_de_aventuras_v52</title>
+<title>mesa_de_aventuras_v53</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Crimson+Pro:wght@400;600&display=swap">
 <style>
 /* =====================================================================
@@ -193,7 +193,8 @@ function bridgeGrimorio(common){
    Jugador: Tiradas, Personaje y Teoría. DM: todo.
    Exportar en Modo Jugador = solo las fichas de personaje (nunca combate/campaña). */
 function bridgePantalla(common){
-  const PLAYER_TABS=['tir','pj','teo'];
+  const online=()=>{try{const s=parent.Online.state();return s.status==='on'&&s.role==='player'}catch(e){return false}};
+  const PT=()=>online()?['mesa','tir','pj','teo']:['tir','pj','teo'];
   let player=true;
   const dl=(obj,name)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(obj,null,1)],{type:'application/json'}));a.download=name;a.click()};
   const slug=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');
@@ -202,14 +203,16 @@ function bridgePantalla(common){
   // 1) Render: fuerza pestañas permitidas y adapta cabecera
   const _R=R;
   R=function(){
-    if(player&&!PLAYER_TABS.includes(S.tab))S.tab='pj';
+    if(S.tab==='mesa'&&!online())S.tab=player?'pj':'tir';
+    if(player&&!PT().includes(S.tab))S.tab='pj';
     _R.apply(this,arguments);
     document.body.classList.toggle('player',player);
     /* el generador de PNJ y las pifias son solo del DM: los jugadores no los ven */
     if(player)document.querySelectorAll('h2').forEach(h=>{const t=h.textContent;
       if(/Generador de PNJ/i.test(t)){const s=h.closest('section');if(s)s.remove();else h.remove()}
       else if(/Pifias/i.test(t)){const n=h.nextElementSibling;if(n&&n.classList.contains('row'))n.remove();h.remove()}});
-    document.querySelectorAll('#nav button').forEach(b=>b.style.display=(player&&!PLAYER_TABS.includes(b.dataset.p))?'none':'');
+    document.querySelectorAll('#nav button').forEach(b=>b.style.display=((player&&!PT().includes(b.dataset.p))||(b.dataset.p==='mesa'&&!online()))?'none':'');
+    if(online())document.querySelectorAll('[data-a=chn],[data-a=chd],[data-a=chx]').forEach(b=>b.remove());
     const x=document.querySelector('button[data-a=exp]');
     if(x)x.textContent=player?'⬇ Exportar personaje':'⬇ Exportar';
   };
@@ -1161,10 +1164,11 @@ const SIZES=[['T','Diminuto (Tiny)',1,.55],['S','Pequeño (Small)',1,.8],['M','M
 function projMain(){
   const $=s=>document.querySelector(s);
   const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-  let st=null,img='';
+  let st=null,img='';const OWN={};let dr=null,qd=0;
   const board=$('#board'),bgm=$('#bgm'),grid=$('#grid'),toks=$('#toks');
   function fit(){const a=(st&&st.aspect)||20/14,W=innerWidth,H=innerHeight;let w=W,h=W/a;if(h>H){h=H;w=H*a}const vw=$('#vw');vw.style.width=w+'px';vw.style.height=h+'px'}
   function render(){
+    if(dr){qd=1;return}
     if(!st)return;
     $('#wait').style.display='none';fit();
     const m=st.map;
@@ -1180,7 +1184,7 @@ function projMain(){
     const _cells={};st.tok.forEach(t=>{const k=Math.floor(t.x*m.gc)+'_'+Math.floor(t.y*m.gr);(_cells[k]=_cells[k]||[]).push(t)});
     const _OFF=[[],[[0,0]],[[-.25,0],[.25,0]],[[-.25,.2],[.25,.2],[0,-.25]],[[-.25,-.25],[.25,-.25],[-.25,.25],[.25,.25]]];
     st.tok.forEach(t=>{const g=_cells[Math.floor(t.x*m.gc)+'_'+Math.floor(t.y*m.gr)];t.stk=g.length;if(g.length>1){const o=(_OFF[Math.min(g.length,4)]||[])[Math.min(g.indexOf(t),3)]||[0,0];t.ox=o[0]/m.gc;t.oy=o[1]/m.gr}else{t.ox=0;t.oy=0}});
-    toks.innerHTML=st.tok.map(t=>'<div class="tok '+t.t+(t.hit?' hit':'')+(t.dead?' dead':'')+(t.st?' fx':'')+(t.sz==='T'?' tiny':'')+(String(t.id)===String(st.turn)?' turn':'')+'" style="--n:'+(t.n1||1)+';--f:'+((t.f||.92)*(t.stk>1?.7:1))+';left:'+((t.x+t.ox)*100)+'%;top:'+((t.y+t.oy)*100)+'%">'+(t.dead?'✕':tokIn(t))+(t.stk>1?'<span class="stk" title="Varios personajes en la misma casilla">'+t.stk+'</span>':'')+'<span class="tl" title="'+esc(t.n||'')+'">'+esc(((n)=>{n=String(n||'Sin nombre').replace(/"/g,'').trim();if(n.length<=10)return n;const w=n.split(/\s+/)[0];return w.length>10?w.slice(0,9)+'…':w})(t.n))+'</span>'+(t.st&&!t.dead?'<span class="stt" title="'+esc(t.st)+'">'+esc(t.st)+'</span>':'')+'</div>').join('');
+    toks.innerHTML=st.tok.map(t=>'<div data-id="'+esc(t.id)+'" class="tok '+t.t+(OWN[String(t.id)]?' own':'')+(t.hit?' hit':'')+(t.dead?' dead':'')+(t.st?' fx':'')+(t.sz==='T'?' tiny':'')+(String(t.id)===String(st.turn)?' turn':'')+'" style="--n:'+(t.n1||1)+';--f:'+((t.f||.92)*(t.stk>1?.7:1))+';left:'+((t.x+t.ox)*100)+'%;top:'+((t.y+t.oy)*100)+'%">'+(t.dead?'✕':tokIn(t))+(t.stk>1?'<span class="stk" title="Varios personajes en la misma casilla">'+t.stk+'</span>':'')+'<span class="tl" title="'+esc(t.n||'')+'">'+esc(((n)=>{n=String(n||'Sin nombre').replace(/"/g,'').trim();if(n.length<=10)return n;const w=n.split(/\s+/)[0];return w.length>10?w.slice(0,9)+'…':w})(t.n))+'</span>'+(t.st&&!t.dead?'<span class="stt" title="'+esc(t.st)+'">'+esc(t.st)+'</span>':'')+'</div>').join('');
     placeLabels();
     const fg=st.fog,fc=$('#fogc');
     if(fg&&fg.on&&fg.m&&fg.gc&&fg.gr){
@@ -1209,8 +1213,14 @@ function projMain(){
     if(d.t==='state'){st=d.s;render()}
     else if(d.t==='img'){img=d.img;render()}
     else if(d.t==='timgs'){Object.assign(TIMG,d.m||{});render()}
+    else if(d.t==='own'){for(const k in OWN)delete OWN[k];(d.ids||[]).forEach(i=>{OWN[String(i)]=1});render()}
     else if(d.t==='tok'&&st){const t=st.tok.find(q=>String(q.id)===String(d.id));if(t){t.x=d.x;t.y=d.y;render()}}
   }
+  /* arrastre de MI token (solo en la vista de jugador online): encaja en casilla y avisa a la ventana padre */
+  toks.addEventListener('pointerdown',e=>{const el=e.target.closest&&e.target.closest('.tok.own');if(!el||!st)return;const t=st.tok.find(q=>String(q.id)===el.dataset.id);if(!t)return;e.preventDefault();dr={t,el,b:board.getBoundingClientRect(),p:null};try{el.setPointerCapture(e.pointerId)}catch(_){}el.classList.add('drag')});
+  toks.addEventListener('pointermove',e=>{if(!dr)return;const m=st.map,N=Math.max(1,Math.min(dr.t.n1||1,m.gc,m.gr)),fx=(e.clientX-dr.b.left)/dr.b.width,fy=(e.clientY-dr.b.top)/dr.b.height,cx=Math.min(m.gc-N,Math.max(0,Math.round(fx*m.gc-N/2))),cy=Math.min(m.gr-N,Math.max(0,Math.round(fy*m.gr-N/2))),p=[(cx+N/2)/m.gc,(cy+N/2)/m.gr];dr.p=p;dr.el.style.left=p[0]*100+'%';dr.el.style.top=p[1]*100+'%'});
+  const dend=()=>{if(!dr)return;const d=dr;dr=null;d.el.classList.remove('drag');if(d.p){d.t.x=d.p[0];d.t.y=d.p[1];try{parent.postMessage({adv:'proj',t:'move',id:d.t.id,x:d.p[0],y:d.p[1]},'*')}catch(_){}}qd=0;render()};
+  toks.addEventListener('pointerup',dend);toks.addEventListener('pointercancel',dend);
   addEventListener('message',e=>onMsg(e.data));
   try{new BroadcastChannel('mesa-aventura-proyector').onmessage=e=>onMsg(e.data)}catch(e){}
   addEventListener('resize',render);
@@ -1318,7 +1328,7 @@ function lightSvg(o){
 const TOK_CSS='.wll{position:absolute;inset:0;pointer-events:none;z-index:2}.wll svg{width:100%;height:100%;overflow:visible;display:block}.wll .wph{pointer-events:auto;cursor:grab}.wll .wpick{pointer-events:stroke;cursor:pointer}.lgtl .lpick{pointer-events:all;cursor:pointer}.wlay{position:absolute;inset:0;z-index:7;cursor:crosshair;touch-action:none}.board .tok,#toks .tok{z-index:3}.lgtl{position:absolute;inset:0;pointer-events:none;z-index:2;mix-blend-mode:screen}.lgtl svg{width:100%;height:100%;overflow:visible;display:block}.lgtl .lph{pointer-events:auto;cursor:grab}.tok.hit{outline:3px solid #ffd24a;box-shadow:0 0 0 3px #e0302a,0 0 18px 6px #ffb02e;animation:hitp .8s ease-in-out infinite alternate}@keyframes hitp{from{filter:brightness(1)}to{filter:brightness(1.35)}}.lightl{position:absolute;inset:0;pointer-events:none;z-index:1}.lightl.dim{background:rgba(25,35,70,.3)}.lightl.dark{background:rgba(0,0,12,.5)}.lightl.magic{background:radial-gradient(circle at 50% 50%,rgba(40,0,60,.55),rgba(5,0,15,.72))}.visl{position:absolute;inset:0;pointer-events:none;z-index:4}.visl svg{width:100%;height:100%;overflow:visible;display:block}.tok{display:flex!important;align-items:center;justify-content:center;text-align:center;line-height:1;overflow:visible}.tok .tg{display:flex;align-items:center;justify-content:center;width:100%;height:100%;line-height:1;text-align:center;font-size:inherit;pointer-events:none}.tok .tim{position:absolute;inset:0;border-radius:50%;background-size:cover;background-position:center;pointer-events:none}.tok.hasimg{overflow:visible}.tok .tic{font-size:1.45em;line-height:1}.board .tok .tic,.tok .tic{font-size:calc(var(--n,1)*1.35em)}';
 const V19_SRC='const TOK_CSS='+JSON.stringify(TOK_CSS)+';'+tplHit.toString()+';'+wallSegs.toString()+';'+shadowPoly.toString()+';'+wallSvg.toString()+';'+lightSvg.toString()+';'+visSvg.toString()+';';
 const SIZES_SRC='const SIZES='+JSON.stringify(SIZES)+';';
-const PROJ_HTML='<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Vista Jugadores</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+PROJ_CSS+TOK_CSS+'</style></head><body><div id="stage"><div id="vw"><div id="board"><div id="bgm" class="bgm"></div><div id="grid" class="grid"></div><div id="toks"></div><div id="lightl" class="lightl"></div><div id="lgtl" class="lgtl"></div><div id="wallsl" class="wll"></div><div id="tplh"></div><div id="visl" class="visl"></div><canvas id="fogc" class="fog"></canvas></div></div></div><div id="legend"></div><button id="fs" title="Pantalla completa (F o doble clic)">⛶</button><div id="wait">Esperando al DM…</div><scr'+'ipt>'+SIZES_SRC+tplSvg.toString()+';'+shadowPoly.toString()+';'+wallSvg.toString()+';'+lightSvg.toString()+';('+projMain.toString()+')();</scr'+'ipt></body></html>';
+const PROJ_HTML='<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Vista Jugadores</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+PROJ_CSS+TOK_CSS+'.tok.own{cursor:grab;touch-action:none;box-shadow:0 0 0 3px #5fd6ff,0 0 14px #5fd6ffaa}.tok.own.drag{cursor:grabbing;z-index:9}</style></head><body><div id="stage"><div id="vw"><div id="board"><div id="bgm" class="bgm"></div><div id="grid" class="grid"></div><div id="toks"></div><div id="lightl" class="lightl"></div><div id="lgtl" class="lgtl"></div><div id="wallsl" class="wll"></div><div id="tplh"></div><div id="visl" class="visl"></div><canvas id="fogc" class="fog"></canvas></div></div></div><div id="legend"></div><button id="fs" title="Pantalla completa (F o doble clic)">⛶</button><div id="wait">Esperando al DM…</div><scr'+'ipt>'+SIZES_SRC+tplSvg.toString()+';'+shadowPoly.toString()+';'+wallSvg.toString()+';'+lightSvg.toString()+';('+projMain.toString()+')();</scr'+'ipt></body></html>';
 
 /* ---------- Módulo principal (se ejecuta en la Pantalla del DM) ---------- */
 function extrasModule(){
@@ -1526,7 +1536,8 @@ details.sub[open]>summary{border-bottom:1px dashed var(--b);margin-bottom:.4rem}
   let win=null,imgKey='',pend=0,lastT=0;
   const isOpen=()=>!!win&&!win.closed;
   const bc=(()=>{try{return new BroadcastChannel('mesa-aventura-proyector')}catch(e){return null}})();
-  const post=m=>{m.adv='proj';if(isOpen()){try{win.postMessage(m,'*')}catch(e){}}if(bc){try{bc.postMessage(m)}catch(e){}}};
+  const NETON=()=>!!(window.__netOn&&window.__netOn());
+  const post=m=>{m.adv='proj';if(isOpen()){try{win.postMessage(m,'*')}catch(e){}}if(bc){try{bc.postMessage(m)}catch(e){}}if(NETON()){try{window.__netPost('proj',m)}catch(e){console.error(e)}}};
   const nameOf=x=>x.c?CN(x.c):x.n;
   const isDead=x=>x.t=='en'?x.hp<=0:x.t=='pj'&&x.mx>0&&x.hp<=0;
   const SENT={};
@@ -1692,7 +1703,7 @@ details.sub[open]>summary{border-bottom:1px dashed var(--b);margin-bottom:.4rem}
         return{id:x.id,n:nameOf(x)||'',t:x.t=='pj'?'pj':x.t=='en'?'en':'nt',sz:szOf(x).c,n1:szOf(x).n,f:szOf(x).f,x:t.x,y:t.y,dead:!!isDead(x),st:x.st&&x.st!='-'?x.st:'',ik:tokImgKey(x),hit:HS.has(String(x.id))?1:0}}).filter(Boolean)};
   }
   function doSync(full){
-    if(!isOpen())return;
+    if(!isOpen()&&!NETON())return;
     const m=S.cb.map,key=m.img?m.img.length+':'+m.img.slice(-48):'';
     if(full||key!==imgKey){imgKey=key;post({t:'img',img:m.img})}
     const bs=buildState(),nm={};
@@ -1701,6 +1712,9 @@ details.sub[open]>summary{border-bottom:1px dashed var(--b);margin-bottom:.4rem}
     if(Object.keys(nm).length)post({t:'timgs',m:nm});
     post({t:'state',s:bs});
   }
+  window.__projFull=()=>projSync(true);window.__PROJ_HTML=PROJ_HTML;
+  /* un jugador online mueve su token: se valida fuera (propietario) y aquí se encaja y se aplica */
+  window.__moveTok=(iniId,fx,fy)=>{try{const x=S.cb.ini.find(q=>String(q.id)===String(iniId)),k=S.cb.tok.find(q=>String(q.r)===String(iniId));if(!x||!k)return false;const p=snapTok(+fx,+fy,szOf(x).n);k.x=p[0];k.y=p[1];save();try{refreshOverlays()}catch(_){}projSync();if(S.tab==='com')R();return true}catch(e){return false}};
   function projSync(full){if(pend&&!full)return;pend=1;setTimeout(()=>{pend=0;doSync(full)},30)}
   addEventListener('message',e=>{const d=e.data;if(d&&d.adv==='proj'&&d.t==='hello')projSync(true)});
   setInterval(()=>{if(win&&win.closed){win=null;if(S.tab=='com')R()}},1500);
@@ -4241,10 +4255,12 @@ body.idle #fs{opacity:0;pointer-events:none}body.idle{cursor:none}
   }
   const MJ_HTML='<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Minijuegos · Vista Jugadores</title><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="wrap"><div id="ttl"></div><div id="root"></div></div><div id="wait">Esperando minijuego…</div><button id="fs" title="Pantalla completa (F o doble clic)">⛶</button><scr'+'ipt>('+mjMain.toString()+')();</scr'+'ipt></body></html>';
 
+  window.__MJ_HTML=MJ_HTML;
+  const NETON=()=>!!(window.__netOn&&window.__netOn());
   let win=null,lastHtml='',lastT=0,pend=0,LAST='';
   const isOpen=()=>!!win&&!win.closed;
   const bc=(()=>{try{return new BroadcastChannel(CH)}catch(e){return null}})();
-  const post=m=>{m.adv='mj';if(isOpen()){try{win.postMessage(m,'*')}catch(e){}}if(bc){try{bc.postMessage(m)}catch(e){}}else{try{localStorage.setItem('mesa_mj_'+m.t,JSON.stringify(m))}catch(e){}}};
+  const post=m=>{m.adv='mj';if(NETON()){try{window.__netPost('mj',m)}catch(e){console.error(e)}}if(isOpen()){try{win.postMessage(m,'*')}catch(e){}}if(bc){try{bc.postMessage(m)}catch(e){}}else{try{localStorage.setItem('mesa_mj_'+m.t,JSON.stringify(m))}catch(e){}}};
 
   /* qué minijuego está a la vista: el último desplegado */
   let tRen=0;
@@ -4270,7 +4286,7 @@ body.idle #fs{opacity:0;pointer-events:none}body.idle{cursor:none}
     post({t:'css',css,extra:MJ_CSS});
   }
   function doSync(force){
-    if(!isOpen()||S.tab!=='mini')return;
+    if((!isOpen()&&!NETON())||S.tab!=='mini')return;
     const d=current();
     if(!d){post({t:'html',title:'',html:'<p style="text-align:center;opacity:.7">Abre un minijuego en la pestaña «Minijuegos» para proyectarlo.</p>'});return}
     const sm=d.querySelector('summary'),title=sm?sm.textContent.trim():'';
@@ -4279,8 +4295,10 @@ body.idle #fs{opacity:0;pointer-events:none}body.idle{cursor:none}
     if(!force&&html===lastHtml)return;
     lastHtml=html;post({t:'html',title:rtitle,html});
   }
-  window.__mjSync=()=>{if(!isOpen())return;const n=Date.now();if(n-lastT<66)return;lastT=n;doSync()};
-  function sched(){if(pend||!isOpen())return;pend=1;setTimeout(()=>{pend=0;lastT=Date.now();doSync()},40)}
+  window.__mjCur=()=>!!current();
+  window.__mjFull=()=>{lastHtml='';sendCss();doSync(true)};
+  window.__mjSync=()=>{if(!isOpen()&&!NETON())return;const n=Date.now();if(n-lastT<66)return;lastT=n;doSync()};
+  function sched(){if(pend||(!isOpen()&&!NETON()))return;pend=1;setTimeout(()=>{pend=0;lastT=Date.now();doSync()},40)}
   addEventListener('message',e=>{const d=e.data;if(d&&d.adv==='mj'&&d.t==='hello'){sendCss();doSync(true)}});
   setInterval(()=>{if(win&&win.closed){win=null;lastHtml='';if(S.tab=='mini')R()}},1500);
 
@@ -4483,6 +4501,258 @@ body.pfw #bar{visibility:hidden!important}
     return r};
   window.__pifia={play,close};
 }
+/* =====================================================================
+   MESA ONLINE · lado Pantalla (net.js)
+   · DM: publica en la sala lo mismo que ve el proyector (mapa, niebla, tokens, minijuego),
+     atiende reclamaciones de personaje, movimientos de tokens y sincroniza fichas.
+   · Jugador: pestaña «🗺 Mesa» con la pantalla del proyector, su token movible, chat y dados.
+   Usa parent.Online (mismo origen). Todo se guarda como cadenas JSON (Firebase deforma arrays).
+   ===================================================================== */
+function netModule(){
+  if(window.__net)return;window.__net=1;
+  const O=()=>{try{return parent!==window?parent.Online:null}catch(e){return null}};
+  const ST=()=>{const o=O();return o?o.state():null};
+  const live=()=>{const s=ST();return !!(s&&s.status==='on'&&s.code)};
+  const isDM=()=>live()&&ST().role==='dm';
+  const isPl=()=>live()&&ST().role==='player';
+  const NET=()=>O().net,P=p=>O().path(p);
+  const CFG=()=>(O()&&O().cfg())||{};
+  const J=s=>{try{return JSON.parse(s)}catch(e){return null}};
+  const hs=s=>{let h=5381;for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))|0;return h+':'+s.length};
+  window.__netOn=isDM;
+
+  /* un jugador online NO debe pisar la campaña guardada del navegador (puede ser la del DM) */
+  try{const _si=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k==='dm5e'&&isPl())return;return _si.apply(this,arguments)}}catch(e){}
+
+  /* ---------- envío con límite de frecuencia y sin repetir lo ya enviado ---------- */
+  const Q={};
+  function put(p,val,gap){
+    const e=Q[p]||(Q[p]={sent:null,timer:0,last:0,val:null});e.val=val;
+    if(e.timer||val===e.sent)return;
+    const w=Math.max(0,e.last+(gap||350)-Date.now());
+    e.timer=setTimeout(()=>{e.timer=0;e.last=Date.now();const v=e.val;if(v===e.sent||!live())return;e.sent=v;
+      NET().set(P(p),v).catch(()=>{e.sent=null})},w);
+  }
+  const resetQ=()=>{for(const k in Q){clearTimeout(Q[k].timer);delete Q[k]}};
+
+  /* ---------- reducir la imagen del mapa para no mandar megas ---------- */
+  const IMGC={src:'',out:''};
+  function shrink(src,cb){
+    if(!src||src.slice(0,5)!=='data:'||src.length<350000){cb(src);return}
+    if(IMGC.src===src){cb(IMGC.out);return}
+    const im=new Image();im.onload=()=>{try{const k=Math.min(1,1700/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);const o=c.toDataURL('image/jpeg',.8);IMGC.src=src;IMGC.out=o;cb(o)}catch(e){cb('')}};im.onerror=()=>cb('');im.src=src;
+  }
+  const TI={};
+
+  /* ---------- canal del proyector → sala (lo llaman extras.js y mini.js) ---------- */
+  window.__netPost=(ch,m)=>{
+    if(!isDM())return;
+    if(ch==='proj'){
+      if(m.t==='state')put('proj/state',JSON.stringify(m.s),350);
+      else if(m.t==='img')shrink(m.img,u=>put('proj/img',u||'',500));
+      else if(m.t==='timgs'){let ch2=0;for(const k in m.m){const v=m.m[k];if(v&&v.length<90000&&TI[k]!==v){TI[k]=v;ch2=1}}if(ch2)put('proj/timgs',JSON.stringify(TI),600)}
+      else if(m.t==='tok'){put('proj/live',JSON.stringify({id:m.id,x:m.x,y:m.y,n:Date.now()}),160)}
+    }else if(ch==='mj'){
+      if(m.t==='css')put('mj/css',JSON.stringify({c:m.css,x:m.extra}),500);
+      else if(m.t==='html')put('mj/html',JSON.stringify({t:m.title,h:m.html}),250);
+    }
+  };
+
+  /* ================= LADO DM ================= */
+  const dm={cl:{},sheets:{},claims:{},moves:{},newchar:{},on:false,rv:{},lh:{},sub:[]};
+  function ownMap(){const o={};try{(S.cb.ini||[]).forEach(q=>{if(q.t==='pj'&&q.c!=null)o[q.c]=q.id})}catch(e){}return o}
+  function pubChars(){return JSON.stringify((S.chars||[]).map(c=>({id:c.id,n:c.name||'?',l:(c.pc&&(c.pc.cls||c.pc.clase))||'',v:(c.pc&&c.pc.lvl)||''})))}
+  function viewNow(){const c=CFG().view||'auto';if(c==='map'||c==='mj')return c;return(S.tab==='mini'&&window.__mjCur&&window.__mjCur())?'mj':'map'}
+  const pcOf=c=>{const pc=JSON.parse(JSON.stringify(c.pc||{}));if(pc.s&&pc.s.img&&pc.s.img.length>300000)pc.s.img='';return JSON.stringify({n:c.name,pc})};
+  function dmStart(){
+    dm.on=true;resetQ();dm.rv={};dm.lh={};
+    const N=NET();
+    dm.sub.push(N.listen(P('claims'),v=>{dm.claims=v||{};}));
+    dm.sub.push(N.listen(P('moves'),v=>{dm.moves=v||{};procMoves()}));
+    dm.sub.push(N.listen(P('newchar'),v=>{dm.newchar=v||{};procNew()}));
+    dm.sub.push(N.listen(P('sheets'),v=>{dm.sheets=v||{}}));
+    setTimeout(()=>{try{window.__projFull&&window.__projFull();window.__mjFull&&window.__mjFull()}catch(e){console.error(e)}},400);
+  }
+  function dmStop(){dm.on=false;dm.sub.forEach(f=>{try{f()}catch(e){}});dm.sub=[];resetQ()}
+  function procNew(){
+    for(const [pid,r] of Object.entries(dm.newchar)){
+      const p=(ST().players||{})[pid];if(!p||!r||!r.name){NET().remove(P('newchar/'+pid)).catch(()=>{});continue}
+      const c={id:uid(),name:String(r.name).slice(0,40),pc:PCDEF()};S.chars.push(c);save();
+      NET().set(P('claims/'+c.id),{pid,name:p.name}).catch(()=>{});
+      NET().remove(P('newchar/'+pid)).catch(()=>{});try{R()}catch(e){}
+    }
+  }
+  function procMoves(){
+    for(const [pid,m] of Object.entries(dm.moves)){
+      NET().remove(P('moves/'+pid)).catch(()=>{});
+      try{
+        if(CFG().move===0||!m)continue;
+        const cid=Object.keys(dm.claims).find(c=>dm.claims[c]&&dm.claims[c].pid===pid);if(!cid)continue;
+        const ini=S.cb.ini.find(q=>q.t==='pj'&&String(q.c)===String(cid));
+        if(!ini||String(ini.id)!==String(m.id))continue;
+        window.__moveTok(ini.id,+m.x,+m.y);
+      }catch(e){console.error(e)}
+    }
+  }
+  /* sincronización de fichas: lo reclamado se publica y se acepta lo que edita el jugador */
+  function syncSheet(cid,isDm){
+    const c=S.chars.find(q=>String(q.id)===String(cid));if(!c&&isDm)return;
+    const r=dm.sheets[cid]||null,me=isDm?'dm':'p';
+    if(r&&r.d&&(dm.rv[cid]||0)<r.rv&&r.by!==me){
+      const o=J(r.d);if(o&&o.pc){const keep=c&&c.pc&&c.pc.s&&c.pc.s.img;const pc=fix(o.pc);if(keep&&pc.s&&!pc.s.img)pc.s.img=keep;
+        if(c){c.name=o.n||c.name;c.pc=pc}dm.rv[cid]=r.rv;dm.lh[cid]=hs(pcOf(c||{name:o.n,pc}));if(c){save();try{R()}catch(e){}}return}
+    }
+    if(!c)return;
+    const cur=pcOf(c),h=hs(cur);
+    if(dm.lh[cid]!==h){const rv=Math.max(dm.rv[cid]||0,r?r.rv:0)+1;dm.rv[cid]=rv;dm.lh[cid]=h;
+      NET().set(P('sheets/'+cid),{by:me,rv,d:cur}).catch(()=>{dm.lh[cid]=null})}
+  }
+  function dmTick(){
+    if(!dm.on){dmStart()}
+    put('proj/view',viewNow(),200);
+    put('proj/own',JSON.stringify(ownMap()),300);
+    put('chars',pubChars(),600);
+    for(const cid of Object.keys(dm.claims))try{syncSheet(cid,true)}catch(e){console.error(e)}
+  }
+
+  /* ================= LADO JUGADOR ================= */
+  const pl={on:false,sub:[],proj:{},mj:{},chars:[],claims:{},sheets:{},view:'',manual:'',myCid:'',rv:0,lh:'',ui:null,lastView:''};
+  function plStart(){
+    pl.on=true;const N=NET();
+    pl.sub.push(N.listen(P('proj'),v=>{pl.proj=v||{};feedMap()}));
+    pl.sub.push(N.listen(P('mj'),v=>{pl.mj=v||{};feedMj()}));
+    pl.sub.push(N.listen(P('chars'),v=>{pl.chars=J(v)||[];paintPick()}));
+    pl.sub.push(N.listen(P('claims'),v=>{pl.claims=v||{};paintPick();feedMap(1)}));
+    pl.sub.push(N.listen(P('sheets'),v=>{dm.sheets=v||{}}));
+    const sid=ST().pid;pl.pid=sid;
+    /* personaje que ya tenía reclamado (recarga de página) */
+  }
+  function plStop(){pl.on=false;pl.sub.forEach(f=>{try{f()}catch(e){}});pl.sub=[];pl.myCid='';const m=document.getElementById('mesa');if(m)m.remove();pl.ui=null;resetQ()}
+  const myClaim=()=>Object.keys(pl.claims).find(c=>pl.claims[c]&&pl.claims[c].pid===ST().pid)||'';
+
+  const CSS=`#mesa{position:fixed;left:0;right:0;bottom:0;z-index:4;display:none;background:#0b0907;color:#eadfc4}
+#mesa.on{display:flex}
+#mesa .mv{position:relative;flex:1 1 auto;min-width:0;background:#000}
+#mesa .mv iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000;display:none}
+#mesa .mv iframe.on{display:block}
+#mesa .mt{position:absolute;top:6px;right:8px;z-index:3;display:flex;gap:4px}
+#mesa .mt button{padding:.15rem .5rem;font-size:.85rem;opacity:.85}
+#mesa .ms{flex:0 0 340px;display:flex;flex-direction:column;min-height:0;border-left:1px solid #ffffff22;background:#14100c}
+#mesa .mp{padding:8px;border-bottom:1px solid #ffffff22;font-size:.95rem;max-height:46%;overflow:auto}
+#mesa .mp:empty{display:none}
+#mesa .mp button{margin:2px 3px 2px 0}
+#mesa .mp .me{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+#mesa .mc{flex:1 1 auto;min-height:0}
+@media(max-width:820px){#mesa.on{flex-direction:column}#mesa .ms{flex:0 0 46%;border-left:0;border-top:1px solid #ffffff22}}
+#mesa:fullscreen{top:0!important}`;
+  function headerBottom(){const h=document.querySelector('header');return h?Math.max(0,Math.round(h.getBoundingClientRect().bottom)):0}
+  function ensureUI(){
+    if(pl.ui&&document.body.contains(pl.ui.el))return pl.ui;
+    if(!document.getElementById('mesa-css')){const s=document.createElement('style');s.id='mesa-css';s.textContent=CSS;document.head.appendChild(s)}
+    const el=document.createElement('div');el.id='mesa';
+    el.innerHTML='<div class="mv"><iframe id="mvmap" title="Mapa"></iframe><iframe id="mvmj" title="Minijuego"></iframe><div class="mt"><button data-m="map" title="Ver el mapa">🗺</button><button data-m="mj" title="Ver el minijuego">🎲</button><button data-m="fs" title="Pantalla completa">⛶</button></div></div><div class="ms"><div class="mp"></div><div class="mc"></div></div>';
+    document.body.appendChild(el);
+    const u=pl.ui={el,map:el.querySelector('#mvmap'),mj:el.querySelector('#mvmj'),pick:el.querySelector('.mp'),chat:el.querySelector('.mc'),mapReady:0,mjReady:0,cm:null};
+    u.map.onload=()=>{u.mapReady=1;feedMap(1)};u.mj.onload=()=>{u.mjReady=1;feedMj(1)};
+    u.map.srcdoc=window.__PROJ_HTML||'';u.mj.srcdoc=window.__MJ_HTML||'';
+    el.querySelector('.mt').onclick=e=>{const b=e.target.closest('button');if(!b)return;const m=b.dataset.m;
+      if(m==='fs'){const f=document.fullscreenElement;f?document.exitFullscreen():(el.requestFullscreen&&el.requestFullscreen())}
+      else{pl.manual=m;showView()}};
+    pick_click(u.pick);
+    try{u.cm=O().chat.mount(u.chat,{onRoll:o=>{const r=O().chat.doRoll('1d'+o.f,{mod:o.mod,adv:o.adv,dis:o.dis});if(r)say(r.l,r.d,r.t,r.g)}})}catch(e){console.error(e)}
+    addEventListener('message',onMove);
+    return u;
+  }
+  const post2=(f,m)=>{try{f.contentWindow.postMessage(Object.assign({adv:'proj'},m),'*')}catch(e){}};
+  const sentK={};
+  function feedMap(force){
+    const u=pl.ui;if(!u||!u.mapReady)return;const p=pl.proj||{};
+    const send=(k,v,fn)=>{if(!force&&sentK[k]===v)return;sentK[k]=v;fn(v)};
+    if(p.img!==undefined)send('img',p.img,v=>post2(u.map,{t:'img',img:v}));
+    if(p.timgs)send('timgs',p.timgs,v=>{const o=J(v);if(o)post2(u.map,{t:'timgs',m:o})});
+    send('own',JSON.stringify([myIni()]),()=>post2(u.map,{t:'own',ids:myIni()?[myIni()]:[]}));
+    if(p.state)send('state',p.state,v=>{const o=J(v);if(o)post2(u.map,{t:'state',s:o})});
+    if(p.live)send('live',p.live,v=>{const o=J(v);if(o)post2(u.map,{t:'tok',id:o.id,x:o.x,y:o.y})});
+    if(p.view&&p.view!==pl.lastView){pl.lastView=p.view;pl.manual=''}showView();
+  }
+  function feedMj(force){
+    const u=pl.ui;if(!u||!u.mjReady)return;const m=pl.mj||{};
+    const send=(k,v,fn)=>{if(!force&&sentK[k]===v)return;sentK[k]=v;fn(v)};
+    const post3=x=>{try{u.mj.contentWindow.postMessage(Object.assign({adv:'mj'},x),'*')}catch(e){}};
+    if(m.css)send('mcss',m.css,v=>{const o=J(v);if(o)post3({t:'css',css:o.c,extra:o.x})});
+    if(m.html)send('mhtml',m.html,v=>{const o=J(v);if(o)post3({t:'html',title:o.t,html:o.h})});
+  }
+  function myIni(){const c=myClaimLocal();if(!c)return null;const o=J(pl.proj&&pl.proj.own);return o&&o[c]!=null?o[c]:null}
+  const myClaimLocal=()=>myClaim();
+  function showView(){const u=pl.ui;if(!u)return;const v=pl.manual||(pl.proj&&pl.proj.view)||'map';u.map.classList.toggle('on',v!=='mj');u.mj.classList.toggle('on',v==='mj')}
+  function onMove(e){
+    const u=pl.ui;if(!u||e.source!==u.map.contentWindow)return;const d=e.data;
+    if(!d||d.adv!=='proj'||d.t!=='move')return;
+    if(CFG().move===0||String(d.id)!==String(myIni()))return;
+    NET().set(P('moves/'+ST().pid),{id:d.id,x:d.x,y:d.y,n:Date.now()}).catch(()=>{});
+  }
+  /* ---------- elegir personaje ---------- */
+  function paintPick(){
+    const u=pl.ui;if(!u)return;const mine=myClaim(),esc=O().esc;
+    if(mine){const ch=pl.chars.find(c=>String(c.id)===String(mine));
+      u.pick.innerHTML='<div class="me">🧙 <b>'+esc(ch?ch.n:(S.chars[0]&&S.chars[0].name)||'Tu personaje')+'</b><button data-pk="free">Cambiar</button></div>';
+    }else if(pl.spectate){u.pick.innerHTML='<div class="me">👁 Solo mirando <button data-pk="show">Elegir personaje</button></div>'}
+    else{
+      const free=pl.chars.filter(c=>!pl.claims[c.id]);
+      u.pick.innerHTML='<b>¿Quién eres?</b><div>'+(free.length?free.map(c=>'<button data-pk="c" data-id="'+esc(c.id)+'">'+esc(c.n)+(c.l?' · '+esc(c.l):'')+'</button>').join(''):'<i>El DM aún no ha preparado personajes libres.</i>')+'</div><div><button data-pk="new">➕ Crear personaje nuevo</button><button data-pk="spec">👁 Solo mirar</button></div>';
+    }
+  }
+  function pick_click(box){
+    box.onclick=async e=>{const b=e.target.closest('button');if(!b)return;const k=b.dataset.pk,N=NET(),pid=ST().pid,name=ST().name;
+      if(k==='c'){const cid=b.dataset.id;if(pl.claims[cid]&&pl.claims[cid].pid!==pid)return;
+        await N.set(P('claims/'+cid),{pid,name});pl.spectate=false}
+      else if(k==='new'){const n=prompt('Nombre de tu personaje:',name);if(n&&n.trim()){await N.set(P('newchar/'+pid),{name:n.trim(),t:Date.now()});pl.spectate=false}}
+      else if(k==='spec'){pl.spectate=true;paintPick()}
+      else if(k==='show'){pl.spectate=false;paintPick()}
+      else if(k==='free'){const m=myClaim();if(m&&confirm('¿Dejar este personaje libre para otro jugador?')){await N.remove(P('claims/'+m));pl.myCid='';S.chars=[];S.cur=null;try{R()}catch(e){}}}
+    };
+  }
+  /* ficha del jugador: llega por sheets/<cid>; se edita en «Personaje» y se devuelve */
+  function plSheet(){
+    const cid=myClaim();if(!cid)return;
+    const r=dm.sheets[cid];
+    if(pl.myCid!==cid){
+      if(!r||!r.d)return;const o=J(r.d);if(!o||!o.pc)return;
+      S.chars=[{id:cid,name:o.n||'Personaje',pc:fix(o.pc)}];S.cur=cid;pl.myCid=cid;dm.rv[cid]=r.rv;dm.lh[cid]=hs(pcOf(S.chars[0]));
+      try{R()}catch(e){}return;
+    }
+    if(!S.chars.length||String(S.chars[0].id)!==String(cid))return;
+    syncSheet(cid,false);
+  }
+  /* ---------- pestaña Mesa ---------- */
+  function mesaTick(){
+    const on=isPl()&&S.tab==='mesa';
+    if(on||pl.ui){const u=ensureUI();u.el.classList.toggle('on',on);if(on){u.el.style.top=headerBottom()+'px'}}
+  }
+
+  /* ---------- tiradas → chat ---------- */
+  const _say=say;
+  say=function(l,d,t,g){
+    _say.apply(this,arguments);
+    try{if(!live())return;if(isPl()||(isDM()&&CFG().pubdm))O().chat.post({k:'roll',l:String(l||''),d:String(d||''),t:String(t),g:String(g||'')})}catch(e){console.error(e)}
+  };
+
+  /* ---------- pestaña en el menú ---------- */
+  try{if(Array.isArray(TABS)&&!TABS.some(q=>q[0]==='mesa'))TABS.unshift(['mesa','🗺 Mesa'])}catch(e){}
+  T.mesa=()=>'<div style="padding:1rem;text-align:center;opacity:.7">Cargando la mesa…</div>';
+  const _R=R;R=function(){_R.apply(this,arguments);try{mesaTick()}catch(e){console.error(e)}};
+  addEventListener('resize',()=>{try{mesaTick()}catch(e){}});
+
+  /* ---------- bucle general ---------- */
+  setInterval(()=>{
+    try{
+      if(isDM()){if(pl.on)plStop();dmTick()}
+      else if(isPl()){if(dm.on)dmStop();if(!pl.on)plStart();plSheet();mesaTick();if(S.tab!=='mesa'&&!window.__mesaAuto){window.__mesaAuto=1;S.tab='mesa';R()}}
+      else{if(dm.on)dmStop();if(pl.on)plStop();window.__mesaAuto=0}
+    }catch(e){console.error('net',e)}
+  },700);
+  window.__net={dm,pl};
+}
 
 
 /* =====================================================================
@@ -4546,7 +4816,7 @@ input[type=file]::file-selector-button{font-family:Cinzel,Georgia,serif;font-siz
       ["rlWin=(t,n)=>{if(t[0]=='N')return n==+t.slice(1);","rlWin=(t,n)=>{if(t[0]=='N')return n==+t.slice(1);if(t[0]=='S'){const p=t.slice(1).split('_');return n==+p[0]||n==+p[1]}if(t[0]=='Q'){return t.slice(1).split('_').indexOf(String(n))>=0}"],
       ["(b.t[0]=='N'?35:RB[b.t][1])","(b.t[0]=='N'?35:b.t[0]=='S'?17:b.t[0]=='Q'?8:RB[b.t][1])"]
     ],
-    pre:[uiModule,sheetModule,extrasModule,combatModule,simModule,rouletteModule,casinoModule,slotsModule,raceModule,miniModule,numModule,diceModule,pifiaModule],      // hoja de personaje · acordeones, mapa/proyector y Blackjack
+    pre:[uiModule,sheetModule,extrasModule,combatModule,simModule,rouletteModule,casinoModule,slotsModule,raceModule,miniModule,numModule,diceModule,pifiaModule,netModule],      // hoja de personaje · acordeones, mapa/proyector y Blackjack
     preCode:()=>'const PROJ_HTML='+JSON.stringify(PROJ_HTML).replace(/<\//g,'<\\/')+';\n'+SIZES_SRC+V19_SRC+tplSvg.toString()+';',
     css:`
 :root{--bg:#14110d;--p:#1f1912;--p2:#2b2318;--b:#3d3324;--g:#c9a24a;--r:#5a1d1d;--t:#eadfc4;--m:#9a8c6e;color-scheme:dark}
@@ -4889,7 +5159,7 @@ const Online=(()=>{
 
 
   /* ---------- estado de la sesión ---------- */
-  const st={role:null,code:'',pid:'',name:'',key:'',meta:null,players:{},dm:null,status:'off',err:''};
+  const st={role:null,code:'',pid:'',name:'',key:'',meta:null,players:{},dm:null,cfg:{},status:'off',err:''};
   const subs=new Set(),un=[];let hbT=0,uiT=0,hbN=0;const seen={};
   const emit=()=>{subs.forEach(f=>{try{f(st)}catch(e){console.error(e)}});renderUI()};
   const path=p=>'rooms/'+st.code+'/'+p;
@@ -4910,6 +5180,11 @@ const Online=(()=>{
       if(st.role==='player'&&!st.players[st.pid]&&st.status==='on'&&Date.now()-(st.joinedAt||0)>1500)return leave('El DM te ha sacado de la sala',true);
       emit()}));
     un.push(Net.listen(path('dm'),v=>{st.dm=v;if(v)track('dm',v.hb);emit()}));
+    un.push(Net.listen(path('cfg'),v=>{st.cfg=v||{};emit()}));
+    un.push(Net.listen(path('chat'),v=>Chat.set(v)));
+    Chat.reset();
+    if(st.role==='player'){setTimeout(()=>{try{openMod('pantalla')}catch(e){}},50);if(!jget('mesa-online-joined-'+st.code+st.pid,0)){jset('mesa-online-joined-'+st.code+st.pid,1);Net.push(path('chat'),{k:'sys',ts:Date.now(),text:st.name+' se ha unido a la mesa'}).catch(()=>{})}}
+    Chat.dock(st.role==='dm');
     const beat=()=>{hbN++;(st.role==='dm'?Net.set(path('dm/hb'),Date.now()+hbN):Net.set(path('players/'+st.pid+'/hb'),Date.now()+hbN)).catch(e=>{st.err='Conexión inestable…';emit()})};
     beat();hbT=setInterval(beat,8000);uiT=setInterval(emit,4000);
     jset(LSS,{role:st.role,code:st.code,pid:st.pid,name:st.name,key:st.key});
@@ -4944,9 +5219,9 @@ const Online=(()=>{
     startSession()}
   async function leave(msg,silent){
     const was={...st};st.status='off';
-    clean();document.body.classList.remove('online-player');renderMode();
+    clean();Chat.dock(false);document.body.classList.remove('online-player');renderMode();
     try{if(was.role==='player'&&!silent)await Net.remove('rooms/'+was.code+'/players/'+was.pid)}catch(e){}
-    st.role=null;st.code='';st.pid='';st.key='';st.meta=null;st.players={};st.dm=null;forget();
+    st.role=null;st.code='';st.pid='';st.key='';st.meta=null;st.players={};st.dm=null;st.cfg={};forget();
     if(msg)toast(msg);emit()}
   async function closeRoom(){
     if(st.role!=='dm')return;const code=st.code;
@@ -4961,6 +5236,94 @@ const Online=(()=>{
       else{const pl=(await Net.get('rooms/'+s.code+'/players'))||{};if(!pl[s.pid])return forget();st.role='player';st.code=s.code;st.pid=s.pid;st.name=s.name;st.joinedAt=Date.now();startSession()}
     }catch(e){/* sin red: no se reanuda */}}
 
+
+  /* ---------- CHAT + TIRADAS PÚBLICAS (componente reutilizable) ---------- */
+  const Chat=(()=>{
+    const CSS=`.ch{display:flex;flex-direction:column;height:100%;min-height:0;font-family:'Crimson Pro',Georgia,serif;color:var(--t,#eadfc4);font-size:15px}
+.ch *{box-sizing:border-box}
+.ch .l{flex:1 1 auto;min-height:60px;overflow-y:auto;padding:6px 8px;display:flex;flex-direction:column;gap:5px;scrollbar-width:thin}
+.ch .cm{background:#ffffff0d;border-radius:8px;padding:4px 8px;line-height:1.3;word-break:break-word}
+.ch .cm b.n{margin-right:4px}
+.ch .cm.s{background:none;color:var(--m,#a9a090);font-style:italic;text-align:center;font-size:13px}
+.ch .cm.r{border-left:3px solid var(--g,#c9a24a)}
+.ch .cm.r .cl{font-size:13px;color:var(--m,#a9a090)}
+.ch .cm.r .cx{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.ch .cm.r .ct{font:700 22px Georgia,serif;color:var(--g,#c9a24a)}
+.ch .cm.r .cg{font-size:12px;font-weight:700;padding:0 6px;border-radius:8px;background:#ffffff22}
+.ch .cm.r.crit{border-left-color:#4caf50;background:#4caf5022}.ch .cm.r.crit .ct{color:#7be08a}
+.ch .cm.r.fail{border-left-color:#e05252;background:#e0525222}.ch .cm.r.fail .ct{color:#ff8d8d}
+.ch .cm.sec{opacity:.75;border-left-style:dashed}
+.ch .dc{display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:5px 6px;border-top:1px solid #ffffff22}
+.ch .dc button{padding:3px 8px;min-height:0;font-size:13px;border-radius:6px}
+.ch .dc button.on{outline:2px solid var(--g,#c9a24a)}
+.ch .dc input{width:3.4em;font-size:14px;padding:2px 4px}
+.ch form{display:flex;gap:4px;padding:5px 6px;border-top:1px solid #ffffff22}
+.ch form input{flex:1;min-width:0;font-size:16px;padding:5px 8px}
+.ch form button{padding:3px 12px}
+#chDock{position:fixed;right:14px;bottom:14px;z-index:60}
+#chDock>button{border-radius:50%;width:48px;height:48px;padding:0;font-size:22px;position:relative;box-shadow:0 4px 14px #000a}
+#chDock .bd{position:absolute;top:-4px;right:-4px;background:#d33;color:#fff;border-radius:10px;font:700 12px sans-serif;min-width:18px;padding:1px 4px}
+#chDock .pn{position:absolute;right:0;bottom:56px;width:min(92vw,360px);height:min(70vh,520px);background:var(--p,#1b1630);border:1px solid var(--g,#c9a24a);border-radius:12px;box-shadow:0 8px 30px #000c;overflow:hidden;display:none}
+#chDock.open .pn{display:block}`;
+    let list=[],local=[],views=new Set(),seenT=0,dockEl=null;
+    const hue=n=>{let h=0;for(const c of String(n))h=(h*31+c.charCodeAt(0))%360;return h};
+    const fmt=(v,name)=>{
+      const col=`hsl(${hue(v.n)},65%,70%)`;
+      if(v.k==='sys')return `<div class="cm s">${esc(v.text)}</div>`;
+      if(v.k==='roll'){const t=String(v.g||'').toUpperCase(),cl=/CR[IÍ]TIC/.test(t)?' crit':/PIFIA|FALLO/.test(t)?' fail':'';
+        return `<div class="cm r${cl}${v.sec?' sec':''}"><b class="n" style="color:${col}">${esc(v.n)}</b><span class="cl">${esc(v.l||'Tirada')}${v.sec?' · secreta':''}</span><div class="cx"><span class="cl">${esc(v.d||'')}</span><span class="ct">${esc(v.t)}</span>${t?`<span class="cg">${esc(t)}</span>`:''}</div></div>`}
+      return `<div class="cm${v.sec?' sec':''}"><b class="n" style="color:${col}">${esc(v.n)}:</b>${esc(v.text)}</div>`};
+    const all=()=>list.concat(local).sort((a,b)=>(a.ts||0)-(b.ts||0));
+    function paint(v){const L=v.el.querySelector('.l'),near=L.scrollHeight-L.scrollTop-L.clientHeight<60;
+      L.innerHTML=all().slice(-160).map(x=>fmt(x)).join('');if(near||v.first){L.scrollTop=L.scrollHeight;v.first=false}}
+    const paintAll=()=>{views.forEach(paint);unread()};
+    function unread(){if(!dockEl)return;const open=dockEl.classList.contains('open');const last=list.length?list[list.length-1].ts:0;
+      if(open)seenT=last;const n=open?0:list.filter(x=>x.ts>seenT&&x.pid!==st.pid&&x.k!=='sys').length;
+      const bd=dockEl.querySelector('.bd');bd.textContent=n;bd.style.display=n?'':'none'}
+    /* tiradas */
+    const rl=f=>1+Math.floor(Math.random()*f);
+    function parse(expr){const m=/^\s*(\d*)\s*d\s*(\d+)\s*(?:([+-])\s*(\d+))?\s*$/i.exec(expr);if(!m)return null;const n=Math.min(50,+m[1]||1),f=+m[2];if(f<2||f>1000)return null;return{n,f,mod:m[3]?(m[3]==='-'?-1:1)*(+m[4]):0}}
+    function doRoll(expr,o){o=o||{};const p=parse(expr);if(!p)return null;
+      let vals=Array.from({length:p.n},()=>rl(p.f)),tag='',sum;
+      if(p.f===20&&p.n===1&&(o.adv||o.dis)){const b=rl(20),a=vals[0];vals=[a,b];const k=o.adv?Math.max(a,b):Math.min(a,b);sum=k;tag=o.adv?'VENTAJA':'DESVENTAJA';
+        const t=k+(o.mod||p.mod);return{l:(o.adv?'d20 con ventaja':'d20 con desventaja'),d:'['+vals.join(', ')+'] → '+k+((o.mod||p.mod)?(((o.mod||p.mod)>0?' +':' ')+(o.mod||p.mod)):''),t,g:k===20?'CRÍTICO':k===1?'PIFIA':''}}
+      sum=vals.reduce((a,b)=>a+b,0);const mod=(o.mod||0)+p.mod,t=sum+mod;
+      return{l:`${p.n}d${p.f}`+(mod?(mod>0?'+':'')+mod:''),d:`${p.n}d${p.f} [${vals.join(', ')}]`+(mod?(mod>0?' +':' ')+mod:''),t,g:(p.f===20&&p.n===1)?(vals[0]===20?'CRÍTICO':vals[0]===1?'PIFIA':''):''}}
+    function post(v){const o=Object.assign({ts:Date.now(),pid:st.pid,n:st.role==='dm'?'DM':st.name},v);return Net.push(path('chat'),o)}
+    function sendRoll(expr,o,sec){const r=doRoll(expr,o);if(!r)return false;const v=Object.assign({k:'roll'},r);
+      if(sec){local.push(Object.assign({ts:Date.now(),pid:st.pid,n:'DM',sec:1},v));paintAll()}else post(v);return true}
+    function mount(el,opts){
+      opts=opts||{};const doc=el.ownerDocument;
+      if(!doc.getElementById('ch-css')){const s=doc.createElement('style');s.id='ch-css';s.textContent=CSS;doc.head.appendChild(s)}
+      const isDM=st.role==='dm';
+      el.innerHTML=`<div class="ch"><div class="l"></div><div class="dc">${[4,6,8,10,12,20,100].map(f=>`<button data-d="${f}">d${f}</button>`).join('')}<button data-t="adv" title="d20 con ventaja">Vent.</button><button data-t="dis" title="d20 con desventaja">Desv.</button><label>mod <input type="number" value="0" data-m></label>${isDM?'<button data-t="sec" title="Tiradas secretas: solo las ves tú">🙈 Secretas</button>':''}</div><form><input type="text" placeholder="Escribe… (/r 2d6+3 para tirar)" maxlength="300" autocomplete="off"><button>➤</button></form></div>`;
+      const v={el,first:true},mi=el.querySelector('[data-m]'),inp=el.querySelector('form input');views.add(v);
+      let adv=0,dis=0,sec=0;
+      el.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+        if(b.dataset.t){const t=b.dataset.t;if(t==='adv'){adv=adv?0:1;dis=0}else if(t==='dis'){dis=dis?0:1;adv=0}else sec=sec?0:1;
+          el.querySelectorAll('[data-t]').forEach(x=>x.classList.toggle('on',(x.dataset.t==='adv'&&adv)||(x.dataset.t==='dis'&&dis)||(x.dataset.t==='sec'&&sec)))}
+        else if(b.dataset.d){const f=+b.dataset.d,mod=parseInt(mi.value)||0;
+          if(opts.onRoll)opts.onRoll({f,mod,adv:adv&&f===20,dis:dis&&f===20,sec});else sendRoll('1d'+f,{mod,adv:adv&&f===20,dis:dis&&f===20},sec)}});
+      el.querySelector('form').addEventListener('submit',e=>{e.preventDefault();const t=inp.value.trim();if(!t)return;inp.value='';
+        const m=/^\/r(?:oll)?\s+(.+)$/i.exec(t);
+        if(m){if(!sendRoll(m[1],{},sec))local.push({k:'sys',ts:Date.now(),text:'No entiendo esa tirada. Ejemplos: /r d20+5 · /r 2d6+3'}),paintAll()}
+        else post({k:'msg',text:t,sec:0})});
+      paint(v);return{destroy(){views.delete(v);el.innerHTML=''}}}
+    return{
+      mount,post,sendRoll,doRoll,
+      reset(){list=[];local=[];seenT=0;paintAll()},
+      set(obj){list=Object.entries(obj||{}).sort((a,b)=>a[0]<b[0]?-1:1).map(([k,v])=>Object.assign({_k:k},v));
+        if(st.role==='dm'&&list.length>300){const o={};list.slice(0,100).forEach(x=>{o[x._k]=null});Net.update(path('chat'),o).catch(()=>{})}
+        paintAll()},
+      /* botón flotante del DM */
+      dock(on){
+        if(!on){if(dockEl){dockEl.remove();dockEl=null}return}
+        if(dockEl)return;
+        if(!document.getElementById('ch-css')){const s=document.createElement('style');s.id='ch-css';s.textContent=CSS;document.head.appendChild(s)}
+        dockEl=document.createElement('div');dockEl.id='chDock';dockEl.innerHTML='<div class="pn"></div><button title="Chat y tiradas de la mesa">💬<span class="bd" style="display:none">0</span></button>';
+        document.body.appendChild(dockEl);const pn=dockEl.querySelector('.pn');let mnt=null;
+        dockEl.querySelector('button').onclick=()=>{dockEl.classList.toggle('open');if(dockEl.classList.contains('open')){if(!mnt)mnt=mount(pn);else paintAll();unread()}else unread()}}}
+  })();
   /* ---------- interfaz ---------- */
   const css=document.createElement('style');css.textContent=`
 #onBtn{padding:3px 9px;min-height:0;font-size:12px;white-space:nowrap}
@@ -5022,6 +5385,10 @@ body.online-player #dmBtn,body.online-player #cdm{display:none!important}
       h+=`<p class="m" style="margin:0">${esc((st.meta&&st.meta.name)||'Mesa')} · ${st.role==='dm'?'eres el DM':'jugando como <b>'+esc(st.name)+'</b>'}</p>
 <div class="code">${esc(st.code)}</div>
 <div class="row"><button data-o="copyc">📋 Copiar código</button><button data-o="copyl">🔗 Copiar enlace</button></div>`;
+      if(st.role==='dm'){const c=st.cfg||{};h+=`<div style="margin:8px 0;padding:8px;border:1px solid #ffffff22;border-radius:8px"><b>Pantalla de los jugadores</b>
+<div class="row"><select data-o="view">${[['auto','Automática (sigue lo que enseñas)'],['map','Siempre el mapa'],['mj','Siempre el minijuego']].map(q=>`<option value="${q[0]}" ${(c.view||'auto')===q[0]?'selected':''}>${q[1]}</option>`).join('')}</select></div>
+<label style="display:flex;gap:6px;align-items:center;margin:4px 0"><input type="checkbox" data-o="cfgmove" ${c.move===0?'':'checked'}> Los jugadores pueden mover su token</label>
+<label style="display:flex;gap:6px;align-items:center;margin:4px 0"><input type="checkbox" data-o="cfgpub" ${c.pubdm?'checked':''}> Mostrar mis tiradas de DM en el chat (si no, son secretas)</label></div>`}
       if(st.role==='dm')h+=`<p class="m" style="margin:6px 0">Clave de DM (para recuperar la sala en otro dispositivo): ${showKey?'<span class="key">'+esc(st.key)+'</span>':'••••••••'} <a href="#" data-o="key">${showKey?'ocultar':'ver'}</a></p>`;
       else h+=`<p class="m" style="margin:6px 0">${dmOn?'🟢 El DM está conectado':'🔴 El DM no está conectado ahora mismo'}</p>`;
       h+=`<h4 style="margin:10px 0 2px;color:var(--g)">Jugadores (${pl.length})</h4>`+(pl.length?pl.map(p=>`<div class="pl ${online(p.id)?'on':'off'}"><i class="dt"></i><span class="nm">${esc(p.name)}${p.id===st.pid?' (tú)':''}</span>${st.role==='dm'?`<button data-o="kick" data-v="${esc(p.id)}" title="Quitar de la sala">✕</button>`:''}</div>`).join(''):'<p class="m">Aún no ha entrado nadie. Comparte el código.</p>');
@@ -5039,6 +5406,7 @@ body.online-player #dmBtn,body.online-player #cdm{display:none!important}
   const val=i=>(document.getElementById(i)||{}).value||'';
   dlg.addEventListener('click',e=>{
     const b=e.target.closest('[data-o]');if(!b){if(e.target===dlg)dlg.close();return}
+    if(b.tagName==='SELECT'||b.tagName==='INPUT')return;
     e.preventDefault();const o=b.dataset.o;
     if(o==='close')dlg.close();
     else if(o==='tab'){tab=b.dataset.v;jset('mesa-online-tab',tab);msg='';renderUI()}
@@ -5047,7 +5415,7 @@ body.online-player #dmBtn,body.online-player #cdm{display:none!important}
     else if(o==='unlock'){dlg.close();toggleDM()}
     else if(o==='savecfg'){jset(LSC,{dbUrl:val('o_url').trim()});toast('Configuración guardada');msg='';renderUI()}
     else if(o==='testcfg')run(async()=>{jset(LSC,{dbUrl:val('o_url').trim()});await Net.set('test/ping',{t:Date.now()});await Net.remove('test/ping');toast('✔ Conexión correcta ('+Net.mode()+')')});
-    else if(o==='joinp')run(async()=>{const c=val('o_code'),n=val('o_name');await joinPlayer(c,n);jset('mesa-online-last',{...jget('mesa-online-last',{}),code:st.code,name:st.name});toast('Dentro de la sala '+st.code)});
+    else if(o==='joinp')run(async()=>{const c=val('o_code'),n=val('o_name');await joinPlayer(c,n);jset('mesa-online-last',{...jget('mesa-online-last',{}),code:st.code,name:st.name});toast('Dentro de la sala '+st.code);try{dlg.close()}catch(e){}});
     else if(o==='create')run(async()=>{const r=val('o_room');await createRoom(r);jset('mesa-online-last',{...jget('mesa-online-last',{}),room:r});toast('Sala creada: '+st.code)});
     else if(o==='joind')run(()=>joinDM(val('o_rc'),val('o_rk')));
     else if(o==='copyc')copy(st.code,'Código copiado');
@@ -5055,6 +5423,10 @@ body.online-player #dmBtn,body.online-player #cdm{display:none!important}
     else if(o==='kick'){const p=st.players[b.dataset.v];if(p&&confirm('¿Quitar a '+p.name+' de la sala?'))kick(b.dataset.v)}
     else if(o==='leave')leave('Has salido de la sala');
     else if(o==='closer'){if(confirm('¿Cerrar la sala para todos? Se perderá lo sincronizado.'))closeRoom()}});
+  dlg.addEventListener('change',e=>{const o=e.target.dataset&&e.target.dataset.o;if(!o||st.role!=='dm')return;
+    if(o==='view')Net.update(path('cfg'),{view:e.target.value});
+    else if(o==='cfgmove')Net.update(path('cfg'),{move:e.target.checked?1:0});
+    else if(o==='cfgpub')Net.update(path('cfg'),{pubdm:e.target.checked?1:0})});
   dlg.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'&&e.target.type==='text'){const a={o_code:'joinp',o_name:'joinp',o_room:'create',o_rk:'joind',o_rc:'joind'}[e.target.id];if(a){e.preventDefault();dlg.querySelector('[data-o='+a+']')?.click()}}});
   const open=()=>{renderUI();if(!dlg.open)dlg.showModal();renderUI()};
   onBtn.onclick=open;con.onclick=()=>{document.getElementById('cover').style.display='none';open()};
@@ -5062,7 +5434,7 @@ body.online-player #dmBtn,body.online-player #cdm{display:none!important}
   renderUI();
   if(pre){setTimeout(()=>{tab='player';if(!jget(LSS,null)){document.getElementById('cover').style.display='none';open()}},600)}
   resume();
-  return{state:()=>st,net:Net,path,on:f=>{subs.add(f);return()=>subs.delete(f)},isOnline:online,leave,createRoom,joinPlayer,joinDM,open,esc,rnd}
+  return{state:()=>st,net:Net,path,chat:Chat,cfg:()=>st.cfg||{},setCfg:o=>Net.update(path('cfg'),o),on:f=>{subs.add(f);return()=>subs.delete(f)},isOnline:online,leave,createRoom,joinPlayer,joinDM,open,esc,rnd}
 })();
 
 window.Online=Online;
