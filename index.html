@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>mesa_de_aventuras_v53</title>
+<title>mesa_de_aventuras_v54</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Crimson+Pro:wght@400;600&display=swap">
 <style>
 /* =====================================================================
@@ -4531,7 +4531,7 @@ function netModule(){
     if(e.timer||val===e.sent)return;
     const w=Math.max(0,e.last+(gap||350)-Date.now());
     e.timer=setTimeout(()=>{e.timer=0;e.last=Date.now();const v=e.val;if(v===e.sent||!live())return;e.sent=v;
-      NET().set(P(p),v).catch(()=>{e.sent=null})},w);
+      NET().set(P(p),v).then(()=>{try{const D=O().diag,k=p.split('/')[0];D.pub[k]=Date.now();D.err=''}catch(x){}}).catch(er=>{e.sent=null;try{O().diag.err='No se pudo enviar «'+p+'»: '+(er&&er.message||er)}catch(x){}})},w);
   }
   const resetQ=()=>{for(const k in Q){clearTimeout(Q[k].timer);delete Q[k]}};
 
@@ -4613,15 +4613,16 @@ function netModule(){
     put('proj/own',JSON.stringify(ownMap()),300);
     put('chars',pubChars(),600);
     for(const cid of Object.keys(dm.claims))try{syncSheet(cid,true)}catch(e){console.error(e)}
+    try{const ow={};for(const cid of Object.keys(dm.claims)){const c=S.chars.find(q=>String(q.id)===String(cid));if(c&&dm.claims[cid])ow[dm.claims[cid].pid]=c.name}O().diag.owners=ow}catch(e){}
   }
 
   /* ================= LADO JUGADOR ================= */
   const pl={on:false,sub:[],proj:{},mj:{},chars:[],claims:{},sheets:{},view:'',manual:'',myCid:'',rv:0,lh:'',ui:null,lastView:''};
   function plStart(){
     pl.on=true;const N=NET();
-    pl.sub.push(N.listen(P('proj'),v=>{pl.proj=v||{};feedMap()}));
-    pl.sub.push(N.listen(P('mj'),v=>{pl.mj=v||{};feedMj()}));
-    pl.sub.push(N.listen(P('chars'),v=>{pl.chars=J(v)||[];paintPick()}));
+    pl.sub.push(N.listen(P('proj'),v=>{pl.proj=v||{};if(v)O().diag.got.proj=Date.now();feedMap()}));
+    pl.sub.push(N.listen(P('mj'),v=>{pl.mj=v||{};if(v)O().diag.got.mj=Date.now();feedMj()}));
+    pl.sub.push(N.listen(P('chars'),v=>{pl.chars=J(v)||[];if(v)O().diag.got.chars=Date.now();paintPick()}));
     pl.sub.push(N.listen(P('claims'),v=>{pl.claims=v||{};paintPick();feedMap(1)}));
     pl.sub.push(N.listen(P('sheets'),v=>{dm.sheets=v||{}}));
     const sid=ST().pid;pl.pid=sid;
@@ -5045,7 +5046,7 @@ function openMod(key){
   cur=key;
   $('#cover').style.display='none';
   document.querySelectorAll('#mods button').forEach(b=>b.classList.toggle('on',b.dataset.mod===key));
-  document.title=m.n+' · mesa_de_aventuras_v9';
+  document.title=m.n+' · mesa_de_aventuras_v54';
   const ld=$('#ld');
   if(m.ready)ld.classList.remove('on');
   else{ld.classList.add('on');setTimeout(()=>{if(cur===key)ld.classList.remove('on')},15000)}
@@ -5053,7 +5054,7 @@ function openMod(key){
 }
 function showCover(){
   $('#cover').style.display='grid';
-  document.title='mesa_de_aventuras_v9';
+  document.title='mesa_de_aventuras_v54';
 }
 function hotkey(k){if(k==='0')showCover();else{const key=KEYS[+k-1];if(key)openMod(key)}}
 addEventListener('keydown',e=>{if(e.altKey&&!e.ctrlKey&&!e.metaKey&&/^[0-3]$/.test(e.key)){e.preventDefault();hotkey(e.key)}});
@@ -5138,27 +5139,30 @@ const Online=(()=>{
         if(mode()==='local'){const l={path:p,cb,last:undefined,first:true};L.ls.add(l);setTimeout(()=>L.fire(),0);return()=>L.ls.delete(l)}
         const ks=parts(p),root=ks.slice(0,2).join('/'),sub=ks.slice(2).join('/'),l={sub,cb,last:undefined,first:true};
         let S=STREAMS.get(root);
-        if(!S){S={root,cache:null,ready:false,ls:new Set(),es:null,dead:false,t:0};STREAMS.set(root,S);openStream(S)}
+        if(!S){S={root,cache:null,ready:false,ls:new Set(),es:null,dead:false,t:0,ev:Date.now()};STREAMS.set(root,S);openStream(S)}
         S.ls.add(l);if(S.ready)setTimeout(()=>fireStream(S),0);
-        return()=>{S.ls.delete(l);if(!S.ls.size){S.dead=true;clearTimeout(S.t);if(S.es)S.es.close();STREAMS.delete(root)}}}
+        return()=>{S.ls.delete(l);if(!S.ls.size){S.dead=true;clearTimeout(S.t);clearInterval(S.w);if(S.es)S.es.close();STREAMS.delete(root)}}}
     };
     const STREAMS=new Map();
     function fireStream(S){S.ls.forEach(l=>{const v=getAt(S.cache,l.sub),s=JSON.stringify(v);if(l.first||s!==l.last){l.first=false;l.last=s;try{l.cb(clone(v))}catch(e){console.error(e)}}})}
     function openStream(S){
-      if(S.dead)return;S.es=new EventSource(url(S.root));
+      if(S.dead)return;S.es=new EventSource(url(S.root));S.ev=Date.now();
+      clearInterval(S.w);S.w=setInterval(()=>{if(S.dead){clearInterval(S.w);return}if(Date.now()-S.ev>40000){try{S.es.close()}catch(e){}clearTimeout(S.t);openStream(S)}},10000);
       const apply=(path,data,merge)=>{
         if(path==='/'||path===''){S.cache=merge&&S.cache&&data&&typeof data==='object'?Object.assign(S.cache,data):data}
         else{if(S.cache==null||typeof S.cache!=='object')S.cache={};if(merge&&data&&typeof data==='object'){Object.keys(data).forEach(k=>setAt(S.cache,path+'/'+k,data[k]))}else setAt(S.cache,path,data)}
         if(S.cache&&typeof S.cache==='object')Object.keys(S.cache).forEach(k=>{if(S.cache[k]==null)delete S.cache[k]});
         S.ready=true;fireStream(S)};
-      S.es.addEventListener('put',e=>{try{const d=JSON.parse(e.data);apply(d.path,d.data,false)}catch(x){console.error(x)}});
-      S.es.addEventListener('patch',e=>{try{const d=JSON.parse(e.data);apply(d.path,d.data,true)}catch(x){console.error(x)}});
+      S.es.addEventListener('put',e=>{S.ev=Date.now();try{const d=JSON.parse(e.data);apply(d.path,d.data,false)}catch(x){console.error(x)}});
+      S.es.addEventListener('patch',e=>{S.ev=Date.now();try{const d=JSON.parse(e.data);apply(d.path,d.data,true)}catch(x){console.error(x)}});
+      S.es.addEventListener('keep-alive',()=>{S.ev=Date.now()});
       S.es.onerror=()=>{if(S.es.readyState===2&&!S.dead){clearTimeout(S.t);S.t=setTimeout(()=>openStream(S),3000)}}}
     return Net_;
   })();
 
 
   /* ---------- estado de la sesión ---------- */
+  const diag={pub:{},got:{},owners:{},n:0};
   const st={role:null,code:'',pid:'',name:'',key:'',meta:null,players:{},dm:null,cfg:{},status:'off',err:''};
   const subs=new Set(),un=[];let hbT=0,uiT=0,hbN=0;const seen={};
   const emit=()=>{subs.forEach(f=>{try{f(st)}catch(e){console.error(e)}});renderUI()};
@@ -5185,6 +5189,7 @@ const Online=(()=>{
     Chat.reset();
     if(st.role==='player'){setTimeout(()=>{try{openMod('pantalla')}catch(e){}},50);if(!jget('mesa-online-joined-'+st.code+st.pid,0)){jset('mesa-online-joined-'+st.code+st.pid,1);Net.push(path('chat'),{k:'sys',ts:Date.now(),text:st.name+' se ha unido a la mesa'}).catch(()=>{})}}
     Chat.dock(st.role==='dm');
+    if(st.role==='dm'){try{if(!MODS.pantalla.frame)mount('pantalla')}catch(e){console.error(e)}}
     const beat=()=>{hbN++;(st.role==='dm'?Net.set(path('dm/hb'),Date.now()+hbN):Net.set(path('players/'+st.pid+'/hb'),Date.now()+hbN)).catch(e=>{st.err='Conexión inestable…';emit()})};
     beat();hbT=setInterval(beat,8000);uiT=setInterval(emit,4000);
     jset(LSS,{role:st.role,code:st.code,pid:st.pid,name:st.name,key:st.key});
@@ -5316,6 +5321,7 @@ const Online=(()=>{
         if(st.role==='dm'&&list.length>300){const o={};list.slice(0,100).forEach(x=>{o[x._k]=null});Net.update(path('chat'),o).catch(()=>{})}
         paintAll()},
       /* botón flotante del DM */
+      open(){if(!dockEl)return;if(!dockEl.classList.contains('open'))dockEl.querySelector('button').click()},
       dock(on){
         if(!on){if(dockEl){dockEl.remove();dockEl=null}return}
         if(dockEl)return;
@@ -5391,7 +5397,10 @@ body.online-player #dmBtn,body.online-player #cdm{display:none!important}
 <label style="display:flex;gap:6px;align-items:center;margin:4px 0"><input type="checkbox" data-o="cfgpub" ${c.pubdm?'checked':''}> Mostrar mis tiradas de DM en el chat (si no, son secretas)</label></div>`}
       if(st.role==='dm')h+=`<p class="m" style="margin:6px 0">Clave de DM (para recuperar la sala en otro dispositivo): ${showKey?'<span class="key">'+esc(st.key)+'</span>':'••••••••'} <a href="#" data-o="key">${showKey?'ocultar':'ver'}</a></p>`;
       else h+=`<p class="m" style="margin:6px 0">${dmOn?'🟢 El DM está conectado':'🔴 El DM no está conectado ahora mismo'}</p>`;
-      h+=`<h4 style="margin:10px 0 2px;color:var(--g)">Jugadores (${pl.length})</h4>`+(pl.length?pl.map(p=>`<div class="pl ${online(p.id)?'on':'off'}"><i class="dt"></i><span class="nm">${esc(p.name)}${p.id===st.pid?' (tú)':''}</span>${st.role==='dm'?`<button data-o="kick" data-v="${esc(p.id)}" title="Quitar de la sala">✕</button>`:''}</div>`).join(''):'<p class="m">Aún no ha entrado nadie. Comparte el código.</p>');
+      h+=`<h4 style="margin:10px 0 2px;color:var(--g)">Jugadores (${pl.length})</h4>`+(pl.length?pl.map(p=>`<div class="pl ${online(p.id)?'on':'off'}"><i class="dt"></i><span class="nm">${esc(p.name)}${p.id===st.pid?' (tú)':''}${diag.owners[p.id]?' · 🧙 '+esc(diag.owners[p.id]):''}</span>${st.role==='dm'?`<button data-o="kick" data-v="${esc(p.id)}" title="Quitar de la sala">✕</button>`:''}</div>`).join(''):'<p class="m">Aún no ha entrado nadie. Comparte el código.</p>');
+      {const ag=t=>t?'hace '+Math.max(0,Math.round((Date.now()-t)/1000))+' s':'nada todavía';
+       if(st.role==='dm')h+=`<p class="m" style="margin:8px 0">📡 <b>Hacia los jugadores</b> · mapa: ${ag(diag.pub.proj)} · minijuego: ${ag(diag.pub.mj)} · personajes: ${ag(diag.pub.chars)}${diag.pub.proj?'':'<br><b style="color:#e8a">⚠ La Pantalla del DM no ha publicado nada. Abre la pestaña «Pantalla DM» y entra en Modo DM.</b>'}${diag.err?'<br><b style="color:#e8a">⚠ '+esc(diag.err)+'</b>':''} <button data-o="chat">💬 Abrir chat</button></p>`;
+       else h+=`<p class="m" style="margin:8px 0">📥 <b>Desde el DM</b> · mapa: ${ag(diag.got.proj)} · minijuego: ${ag(diag.got.mj)} · personajes: ${ag(diag.got.chars)}${diag.got.proj?'':'<br>Si el DM tiene su Pantalla abierta, el mapa llegará en unos segundos.'}</p>`}
       if(st.err)h+=`<p class="err">${esc(st.err)}</p>`;
       h+=`<div class="row" style="margin-top:12px"><button data-o="leave">Salir de la sala</button>${st.role==='dm'?'<button data-o="closer" class="d">🗑 Cerrar la sala</button>':''}</div>`+cfgH;
     }
@@ -5414,6 +5423,7 @@ body.online-player #dmBtn,body.online-player #cdm{display:none!important}
     else if(o==='key'){showKey=!showKey;renderUI()}
     else if(o==='unlock'){dlg.close();toggleDM()}
     else if(o==='savecfg'){jset(LSC,{dbUrl:val('o_url').trim()});toast('Configuración guardada');msg='';renderUI()}
+    else if(o==='chat'){Chat.open();dlg.close()}
     else if(o==='testcfg')run(async()=>{jset(LSC,{dbUrl:val('o_url').trim()});await Net.set('test/ping',{t:Date.now()});await Net.remove('test/ping');toast('✔ Conexión correcta ('+Net.mode()+')')});
     else if(o==='joinp')run(async()=>{const c=val('o_code'),n=val('o_name');await joinPlayer(c,n);jset('mesa-online-last',{...jget('mesa-online-last',{}),code:st.code,name:st.name});toast('Dentro de la sala '+st.code);try{dlg.close()}catch(e){}});
     else if(o==='create')run(async()=>{const r=val('o_room');await createRoom(r);jset('mesa-online-last',{...jget('mesa-online-last',{}),room:r});toast('Sala creada: '+st.code)});
@@ -5434,7 +5444,7 @@ body.online-player #dmBtn,body.online-player #cdm{display:none!important}
   renderUI();
   if(pre){setTimeout(()=>{tab='player';if(!jget(LSS,null)){document.getElementById('cover').style.display='none';open()}},600)}
   resume();
-  return{state:()=>st,net:Net,path,chat:Chat,cfg:()=>st.cfg||{},setCfg:o=>Net.update(path('cfg'),o),on:f=>{subs.add(f);return()=>subs.delete(f)},isOnline:online,leave,createRoom,joinPlayer,joinDM,open,esc,rnd}
+  return{diag,state:()=>st,net:Net,path,chat:Chat,cfg:()=>st.cfg||{},setCfg:o=>Net.update(path('cfg'),o),on:f=>{subs.add(f);return()=>subs.delete(f)},isOnline:online,leave,createRoom,joinPlayer,joinDM,open,esc,rnd}
 })();
 
 window.Online=Online;
